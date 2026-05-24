@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SecureBank — Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-brand">
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+           fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="2" y="7" width="20" height="14" rx="2" ry="2"/>
+        <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+      </svg>
+      SecureBank
+    </div>
+    <div class="nav-links">
+      {% if session.role == 'admin' %}
+        <a href="{{ url_for('admin_panel') }}" class="nav-link">🛡 Admin</a>
+      {% endif %}
+      <span class="nav-user">👤 {{ session.username }}</span>
+      <a href="{{ url_for('logout') }}" class="nav-link">Sign Out</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <div class="dashboard-header">
+      <h1>Welcome back, {{ session.username }}.</h1>
+      <p class="text-muted">Here's a summary of your recent account activity.</p>
+    </div>
+
+    <div class="card-grid">
+      <div class="card stat-card">
+        <div class="stat-icon">🏦</div>
+        <div class="stat-label">Account Balance</div>
+        <div class="stat-value">$12,450.00</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-icon">📅</div>
+        <div class="stat-label">Last Login</div>
+        <div class="stat-value">{{ events[0]['timestamp'][:16].replace('T', ' ') if events else 'First login' }}</div>
+      </div>
+      <div class="card stat-card">
+        <div class="stat-icon">🔐</div>
+        <div class="stat-label">Security Status</div>
+        <div class="stat-value text-green">Active</div>
+      </div>
+    </div>
+
+    <div class="card mt-4">
+      <div class="card-header">
+        <h2>Recent Login History</h2>
+        <span class="badge badge-info">Last 10 sessions</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Timestamp (UTC)</th>
+              <th>IP Address</th>
+              <th>Result</th>
+              <th>Risk Score</th>
+              <th>Flags</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for event in events %}
+            <tr>
+              <td>{{ event['timestamp'][:19].replace('T', ' ') }}</td>
+              <td><code>{{ event['ip_address'] }}</code></td>
+              <td>
+                {% if event['success'] %}
+                  <span class="badge badge-success">✓ Success</span>
+                {% else %}
+                  <span class="badge badge-danger">✗ Failed</span>
+                {% endif %}
+              </td>
+              <td>
+                <span class="risk-badge risk-{{ 'high' if event['risk_score'] >= 60 else ('medium' if event['risk_score'] >= 30 else 'low') }}">
+                  {{ event['risk_score'] }}
+                </span>
+              </td>
+              <td class="flags-cell">
+                {% if event['flags'] %}
+                  {% for flag in event['flags'] | replace('[', '') | replace(']', '') | replace('"', '') | split(', ') %}
+                    <span class="tag">{{ flag }}</span>
+                  {% endfor %}
+                {% else %}
+                  <span class="text-muted">—</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr>
+              <td colspan="5" class="text-center text-muted">No login history yet.</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+</body>
+</html>

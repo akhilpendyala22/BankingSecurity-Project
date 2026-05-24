@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>SecureBank — Error {{ code }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body class="auth-page">
+  <div class="auth-card text-center">
+    <div style="font-size:3rem">{% if code == 404 %}🔍{% elif code == 429 %}🚦{% else %}⚠️{% endif %}</div>
+    <h1 style="font-size:3rem;color:var(--color-primary)">{{ code }}</h1>
+    <p>{{ message }}</p>
+    <a href="{{ url_for('login') }}" class="btn btn-primary mt-4">← Back to Login</a>
+  </div>
+</body>
+</html>

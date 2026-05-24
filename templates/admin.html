@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SecureBank — Admin / Fraud Dashboard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+  <nav class="navbar navbar-dark">
+    <div class="nav-brand">🛡 Fraud Detection Console</div>
+    <div class="nav-links">
+      <a href="{{ url_for('dashboard') }}" class="nav-link">← Dashboard</a>
+      <a href="{{ url_for('logout') }}" class="nav-link">Sign Out</a>
+    </div>
+  </nav>
+
+  <main class="container">
+
+    <!-- Stats Row -->
+    <div class="card-grid mt-4">
+      <div class="card stat-card">
+        <div class="stat-icon">📊</div>
+        <div class="stat-label">Total Attempts (24h)</div>
+        <div class="stat-value">{{ stats['total'] or 0 }}</div>
+      </div>
+      <div class="card stat-card stat-card--danger">
+        <div class="stat-icon">🚫</div>
+        <div class="stat-label">Failed Logins (24h)</div>
+        <div class="stat-value">{{ stats['failures'] or 0 }}</div>
+      </div>
+      <div class="card stat-card stat-card--success">
+        <div class="stat-icon">✅</div>
+        <div class="stat-label">Successful Logins (24h)</div>
+        <div class="stat-value">{{ stats['successes'] or 0 }}</div>
+      </div>
+      <div class="card stat-card stat-card--warning">
+        <div class="stat-icon">⚡</div>
+        <div class="stat-label">Avg Risk Score (24h)</div>
+        <div class="stat-value">{{ "%.0f"|format(stats['avg_risk'] or 0) }}</div>
+      </div>
+    </div>
+
+    <!-- Chart -->
+    <div class="card mt-4">
+      <div class="card-header">
+        <h2>Login Activity — Last 24 Hours</h2>
+        <button class="btn btn-sm btn-outline" onclick="refreshChart()">↻ Refresh</button>
+      </div>
+      <canvas id="loginChart" height="80"></canvas>
+    </div>
+
+    <!-- Active Alerts -->
+    <div class="card mt-4">
+      <div class="card-header">
+        <h2>🚨 Fraud Alerts</h2>
+        <span class="badge badge-danger">{{ alerts | length }}</span>
+      </div>
+      {% if alerts %}
+      <div class="table-responsive">
+        <table class="table">
+          <thead>
+            <tr>
+              <th>Time (UTC)</th>
+              <th>Type</th>
+              <th>Severity</th>
+              <th>IP</th>
+              <th>User</th>
+              <th>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for alert in alerts %}
+            <tr class="{{ 'row-danger' if alert['severity'] == 'HIGH' else ('row-warning' if alert['severity'] == 'MEDIUM' else '') }}">
+              <td>{{ alert['timestamp'][:19].replace('T', ' ') }}</td>
+              <td><code>{{ alert['alert_type'] }}</code></td>
+              <td>
+                <span class="badge badge-{{ 'danger' if alert['severity'] == 'HIGH' else 'warning' }}">
+                  {{ alert['severity'] }}
+                </span>
+              </td>
+              <td><code>{{ alert['ip_address'] }}</code></td>
+              <td>{{ alert['username'] or '—' }}</td>
+              <td class="text-small">{{ alert['details'] }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+        <p class="text-center text-muted p-4">No fraud alerts. System is clean.</p>
+      {% endif %}
+    </div>
+
+    <!-- All Events -->
+    <div class="card mt-4">
+      <div class="card-header">
+        <h2>All Login Events</h2>
+        <span class="badge badge-info">Last 100</span>
+      </div>
+      <div class="table-responsive" style="max-height:400px;overflow-y:auto;">
+        <table class="table table-sm">
+          <thead class="sticky-header">
+            <tr>
+              <th>Timestamp</th>
+              <th>Username</th>
+              <th>IP</th>
+              <th>Result</th>
+              <th>Risk</th>
+              <th>Reason</th>
+              <th>Flags</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for event in events %}
+            <tr>
+              <td>{{ event['timestamp'][:19].replace('T', ' ') }}</td>
+              <td>{{ event['username'] }}</td>
+              <td><code>{{ event['ip_address'] }}</code></td>
+              <td>
+                {% if event['success'] %}
+                  <span class="badge badge-success">✓</span>
+                {% else %}
+                  <span class="badge badge-danger">✗</span>
+                {% endif %}
+              </td>
+              <td>
+                <span class="risk-badge risk-{{ 'high' if event['risk_score'] >= 60 else ('medium' if event['risk_score'] >= 30 else 'low') }}">
+                  {{ event['risk_score'] }}
+                </span>
+              </td>
+              <td class="text-small">{{ event['failure_reason'] or '—' }}</td>
+              <td class="text-small flags-cell">{{ event['flags'] }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    let chart = null;
+
+    async function loadChartData() {
+      const resp = await fetch('/api/stats');
+      const data = await resp.json();
+      const labels = data.map(d => d.hour.slice(11, 16));
+      const failures = data.map(d => d.failures);
+      const successes = data.map(d => d.successes);
+      return { labels, failures, successes };
+    }
+
+    async function initChart() {
+      const { labels, failures, successes } = await loadChartData();
+      const ctx = document.getElementById('loginChart').getContext('2d');
+      chart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Failed Logins',
+              data: failures,
+              backgroundColor: 'rgba(239,68,68,0.7)',
+              borderColor: '#ef4444',
+              borderWidth: 1,
+            },
+            {
+              label: 'Successful Logins',
+              data: successes,
+              backgroundColor: 'rgba(34,197,94,0.7)',
+              borderColor: '#22c55e',
+              borderWidth: 1,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { position: 'top' } },
+          scales: {
+            x: { stacked: false },
+            y: { beginAtZero: true, ticks: { stepSize: 1 } },
+          },
+        },
+      });
+    }
+
+    async function refreshChart() {
+      const { labels, failures, successes } = await loadChartData();
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = failures;
+      chart.data.datasets[1].data = successes;
+      chart.update();
+    }
+
+    // Auto-refresh alerts every 10 seconds
+    async function refreshAlerts() {
+      const resp = await fetch('/api/alerts');
+      const alerts = await resp.json();
+      // Simple badge update (full refresh would replace table)
+      document.querySelector('.badge-danger').textContent = alerts.length;
+    }
+
+    initChart();
+    setInterval(refreshAlerts, 10000);
+  </script>
+</body>
+</html>
