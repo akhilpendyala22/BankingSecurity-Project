@@ -91,7 +91,7 @@
               </td>
               <td class="flags-cell">
                 {% if event['flags'] %}
-                  {% for flag in event['flags'] | replace('[', '') | replace(']', '') | replace('"', '') | split(', ') %}
+                  {% for flag in event['flags'] | replace('[', '') | replace(']', '') | replace('"', '') %}
                     <span class="tag">{{ flag }}</span>
                   {% endfor %}
                 {% else %}
